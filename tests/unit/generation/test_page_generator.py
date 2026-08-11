@@ -690,7 +690,8 @@ async def test_generate_all_uses_in_memory_kg_modules_without_artifact_file():
     module_pages = [p for p in pages if p.page_type == "module_page"]
     targets = {p.target_path for p in module_pages}
     assert targets, "no module pages generated"
-    assert targets <= {"pkg/core", "pkg/web"}, targets
+    # Six files are one group, so it is named for the directory it covers.
+    assert targets == {"pkg"}, targets
     assert not any(t.startswith("community-") for t in targets)
 
 

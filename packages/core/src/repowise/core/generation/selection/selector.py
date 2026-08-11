@@ -60,9 +60,9 @@ class ModuleGroup:
 
     ``key`` is the stable identifier persisted as ``target_path``, and it is
     always a real directory: the shallowest directory the group's members
-    share. The bench gold set matches pages by exact equality against the
-    surfaced ``target_path``, so a group that merged several sibling
-    directories still has to name one of them.
+    share when the group is the whole of it, otherwise one of the directories
+    that hold its files. The bench gold set matches pages by exact equality
+    against the surfaced ``target_path``.
 
     ``structural_key`` is where the abstract identity lives — a hash of the
     sorted member list, carrying the ``concept-`` prefix minted by the

@@ -233,6 +233,49 @@ class TestIdentity:
         assert "root" in targets
         assert any(t.startswith("_root") for t in targets), targets
 
+    def test_a_root_directory_holding_nothing_directly_is_still_a_conflict(self):
+        """The escape has to see directories no page's file sits in.
+
+        ``root/`` here holds its files one level down, so it appears in no
+        group's own directory list — and a group covering the whole of it can
+        now be named after it. Checking only the directories that hold files
+        left the repository's own top-level page with the digest fallback.
+        """
+        files = _repo({"": 3, "root/a": 3, "root/b": 3})
+        groups = group_files(files, params=GroupingParams(min_files=2, max_files=8))
+        targets = [g.target_path for g in groups]
+
+        assert sorted(targets) == ["_root", "root"], targets
+
+    def test_a_group_holding_a_whole_directory_is_named_for_it(self):
+        """A page covering every file under a directory is named after it.
+
+        The directory holds none of them itself, so it is not among the
+        group's own directories and was offered only after them — the page id
+        named the first child while the page described all of them.
+        """
+        groups = group_files(_repo({"p/a": 3, "p/b": 3, "zzz": 6}), params=TINY)
+
+        run = next(g for g in groups if len(g.dirs) > 1)
+        assert run.dirs == ["p/a", "p/b"], "fixture must produce a run of siblings"
+        assert run.target_path == "p"
+
+    def test_a_run_that_leaves_part_of_a_directory_behind_does_not_take_its_name(self):
+        """Naming a page after more than it holds is the same error reversed.
+
+        Two ways to leave part of ``p`` behind: a third sibling in its own
+        group, and files sitting in ``p`` itself. Either way the run covers
+        part of ``p``, so it keeps a member directory and ``p`` stays free.
+        Without the coverage guard the second fixture is worse than the naming
+        it fixes — the run takes ``p`` and the files that *are* ``p`` fall
+        through to the digest.
+        """
+        for spec in ({"p/a": 2, "p/b": 3, "p/c": 3, "zzz": 6}, {"p": 4, "p/a": 3, "p/b": 3}):
+            groups = group_files(_repo(spec), params=TINY)
+            run = next(g for g in groups if len(g.dirs) > 1)
+            assert run.target_path in run.dirs, spec
+            assert run.target_path != "p", spec
+
     def test_structural_key_follows_members_not_target(self):
         a = group_files(_repo({"src/one": 4}), params=TINY)[0]
         b = group_files(_repo({"src/two": 4}), params=TINY)[0]
