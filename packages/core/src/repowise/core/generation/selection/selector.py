@@ -611,12 +611,23 @@ def _chapter_members(groups: list[ConceptGroup], files: list[str]) -> dict[str, 
         if "/" in tp:
             child_count[tp.rsplit("/", 1)[0]] += 1
 
+    leaves = {g.target_path for g in groups}
     out: dict[str, list[str]] = {}
     for parent, kids in sorted(child_count.items()):
         if kids < 2:
             continue
         members = sorted(f for f in files if f.startswith(parent + "/"))
-        if not members or (total and len(members) > _ROLLUP_MAX_MEMBER_FRACTION * total):
+        if not members:
+            continue
+        # The fraction guard is about not minting a redundant page. A parent
+        # that is already a leaf mints none — it keeps its page and gains the
+        # chapter's title, scope and links — so nothing appears to compete with
+        # the repository overview. Without the exemption a repository whose
+        # code sits under one package root loses the chapter for that root,
+        # which is the page a reader most wants and sometimes the only chapter
+        # it would have had.
+        over = bool(total) and len(members) > _ROLLUP_MAX_MEMBER_FRACTION * total
+        if over and parent not in leaves:
             continue
         out[parent] = members
     return out

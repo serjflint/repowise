@@ -661,6 +661,31 @@ def test_chapter_skips_near_repo_wide_parent():
     assert "mono" not in {m.key for _, m in rollups}
 
 
+def test_a_near_repo_wide_parent_that_is_already_a_leaf_still_heads_its_subsystem():
+    """The guard above is about not minting a page, so it yields when none is minted.
+
+    A repository whose code all sits under one package root makes that root
+    exceed the fraction by construction. It is also the page a reader most
+    wants, and often the only chapter the repository would have. When it is
+    already a leaf it keeps its own page and gains the chapter's title, scope
+    and links, so nothing is created to compete with the repository overview.
+    """
+    parent = _leaf(["pkg/a.py", "pkg/b.py"])  # target pkg — the package root itself
+    leaves = [
+        parent,
+        _leaf(["pkg/api/c.py", "pkg/api/d.py"]),
+        _leaf(["pkg/db/e.py", "pkg/db/f.py"]),
+        _leaf(["scripts/g.py", "scripts/h.py"]),
+    ]
+    files = [m for g in leaves for m in g.members]
+    assert sum(f.startswith("pkg/") for f in files) > 0.5 * len(files), "fixture must exceed the cap"
+
+    chapters, rollups = _synthesised(leaves, files)
+
+    assert "pkg" in chapters
+    assert "pkg" not in {m.key for _, m in rollups}, "no second page for a directory that has one"
+
+
 def test_chapters_never_double_claim_a_file():
     """Ownership stays a partition once chapters own files.
 
