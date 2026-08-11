@@ -40,6 +40,7 @@ commit. The ladder only moves at a band edge.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
@@ -98,7 +99,8 @@ class ConceptGroup:
     ``target_path`` is a real directory and stays one. It is the page id
     (``compute_page_id`` is ``"{type}:{target_path}"``) and it is what the
     bench gold set matches by exact equality, so a group that merged several
-    directories still has to name one of them. ``structural_key`` is where the
+    directories names either the directory it wholly covers or one of them.
+    ``structural_key`` is where the
     abstract identity lives — a hash of the members, which is the only thing
     that actually says which page this is.
     """
@@ -393,11 +395,13 @@ def _assign_targets(groups: list[ConceptGroup]) -> None:
     """Give every group a distinct ``target_path`` that is still a real directory.
 
     A group whose shallowest common directory also physically holds some of its
-    files keeps that directory: it is the one that owns it. A group covering
-    only subdirectories of that directory takes its own first directory
-    instead, which is real, is inside the group, and cannot be claimed by
-    anyone else because the partition never splits one directory's files across
-    two groups.
+    files keeps that directory: it is the one that owns it. So does a group
+    holding every file the partition put beneath it, even though none sit there
+    directly — the partition, not the tree, since tests and support files were
+    filtered out upstream and no page ever claimed them. Otherwise the group
+    takes its own first directory, which is real, is inside the group, and
+    cannot be claimed by anyone else because the partition never splits one
+    directory's files across two groups.
 
     That argument is sound but it is an argument, and the cost of it being
     wrong is two pages silently sharing a row, so the loop below checks the
@@ -410,7 +414,17 @@ def _assign_targets(groups: list[ConceptGroup]) -> None:
     # here, inside the function that owns uniqueness, rather than downstream —
     # a caller remapping ``""`` to ``"root"`` afterwards would collide with a
     # repository that has a top-level directory actually called ``root``.
-    all_dirs = {d for group in groups for d in group.dirs}
+    subtree_size: Counter[str] = Counter()
+    for group in groups:
+        for member in group.members:
+            parts = member.split("/")[:-1]
+            for depth in range(len(parts)):
+                subtree_size["/".join(parts[: depth + 1])] += 1
+
+    # Every directory a group can be named after, ancestors included — a
+    # ``root/`` holding its files one level down is still a ``root`` that the
+    # escape below has to step around.
+    all_dirs = set(subtree_size)
     root_name = "root"
     while root_name in all_dirs:
         root_name = f"_{root_name}"
@@ -428,6 +442,12 @@ def _assign_targets(groups: list[ConceptGroup]) -> None:
         # name describing one corner of it, so it takes the root.
         if not owned and "" not in candidates and len({m.split("/")[0] for m in group.members}) > 1:
             candidates.append("")
+        # A run of adjacent siblings holds nothing in its common ancestor, so a
+        # member directory names one sibling for a page describing several. The
+        # ancestor is honest only when the group is the whole of it — claiming a
+        # directory the group half-covers is the same error mirrored.
+        if owned and owned not in candidates and subtree_size[owned] == group.file_count:
+            candidates.append(owned)
         candidates.extend(d for d in group.dirs if d and d not in candidates)
         if owned and owned not in candidates:
             candidates.append(owned)
